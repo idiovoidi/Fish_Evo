@@ -1,75 +1,81 @@
 # Fish Evo
 
-![Fish Evo screenshot](docs/screenshot.png)
+![A reef with schools of fish, a shark passing behind them, and panels showing population and gene charts](docs/reef.jpg)
 
-An evolving underwater ecosystem. Schools of fish forage, breed and pass their genes to the next generation while a shark hunts them and crabs scuttle across a procedural reef. Everything is generated in code: no external assets, no CDN, runs offline.
+A living reef where fish evolve. They inherit genes, look for food, choose mates, school and flee. Sharks hunt them, breed when hunting is good and starve when it isn't. Nobody picks the winners: leave it running and the gene pool shifts to suit the conditions.
 
-Built with [Babylon.js](https://www.babylonjs.com/) for rendering and [ECSY](https://ecsy.io/) for the simulation, bundled with Vite and TypeScript.
+Everything is generated in code. There are no asset files, and it runs offline.
 
 ## Run it
+
+Needs Node 22.18 or newer and a browser with WebGL 2.
 
 ```bash
 npm install
 npm run dev        # http://localhost:8090
-npm run build      # typecheck + production bundle in build/
-npm run preview    # serve the production bundle
+npm run build      # typecheck and bundle into build/
+npm test           # simulation tests
+npm run simulate   # run the ecosystem in the terminal, for balancing
 ```
 
-## Using it
+## Controls
 
 | Input | Action |
 | --- | --- |
-| Drag / scroll / right-drag | Orbit, zoom, pan (the camera slowly drifts when idle) |
-| Click a creature | Inspect it: health, hunger, age and its genes. **Follow** or **Focus** the camera on it |
+| Drag, scroll, right-drag | Orbit, zoom, pan |
+| Hover or click a creature | See what it is doing, or inspect it |
+| Click open water | Drop food there |
 | `Space` | Pause |
-| `1` `2` `3` `4` | 1x / 2x / 4x / 8x simulation speed |
-| `F` | Drop food where the camera is looking |
-| `H` | Hide the interface (screenshot mode) |
-| `Esc` | Close the inspector |
+| `1` `2` `3` `4` | 1×, 2×, 4×, 8× speed |
+| `F` | Feed what the camera is looking at |
+| `H` | Hide the interface |
+| `Esc` or right-click | Close the inspector |
 
-The dock at the bottom also has a time-of-day slider, buttons to add a school or a shark, a screenshot button, an effects toggle for slower GPUs, and a restart button.
+**Conditions** changes the food supply and mutation rate, holds the time of day, and sets whether newcomers refill an empty reef. **World** starts a new reef, replays a seed, saves or opens a file, and exports the history as CSV. The seed is in the address bar, so a link reproduces a reef's starting point.
 
-The **Ecosystem** panel tracks population, births and causes of death. The **Evolution** panel shows how the population's mean speed, size and metabolism have drifted from where they started, so you can watch natural selection happen.
+Click a gene in the **Gene pool** to see how its average has moved since the founders.
 
-## How the ecosystem works
+## How evolution works here
 
-- **Fish** school (separation, alignment, cohesion), wander, seek food when hungry and flee from sharks. Hunger drains faster for fast, high-metabolism fish. Starving fish lose health and die.
-- **Breeding.** Well-fed adults that meet produce a child whose size, speed, metabolism and colour are a blend of both parents plus a small mutation (occasionally a large one). Traits are clamped to sane ranges.
-- **Selection pressure.** Food is limited and sinks to the seabed, then dissolves. Big, fast, hungry fish need more of it. Slow fish get caught. Over a few generations the population shifts.
-- **Sharks** chase fish and kill them on contact, then stay full for a while (much longer when prey is scarce), which keeps the predator from wiping everyone out.
-- **Crabs** wander the seabed, resting now and then.
-- **Day and night** change the light, the fog and how much food falls.
+Every gene under selection helps in one way and hurts in another, so there is no best fish, only a best fish for the current conditions.
 
-Left alone, the population cycles between boom and bust around the food supply. Add more sharks or cut the food to see it change.
+| Gene | Helps | Costs |
+| --- | --- | --- |
+| Size | Bigger energy store, harder to swallow | Burns more, easier to spot |
+| Speed | Wins races for food, escapes sharks | Swimming cost rises with speed squared |
+| Metabolism | Matures, breeds and turns sooner | Burns more, dies younger |
+| Senses | Finds food and sharks from further off | Costs energy all the time |
+| Sociability | Schools confuse sharks and spread alarm | Schoolmates compete for the same food |
+| Vividness | Attracts mates | Attracts sharks |
 
-## Tuning
+Hue and pattern cost nothing. Fish prefer partners of a similar hue, so separate colour lines can persist and drift apart. You can see genes on the body: fast fish are slim, sharp-eyed fish have big eyes, and vivid fish have stronger markings and larger fins.
 
-Edit [src/config/simulation_config.ts](src/config/simulation_config.ts) for starting populations, food supply and world bounds. It is also exposed as `window.SimulationConfig`, and the running app is available as `window.fishEvo` (`{ scene, simulation, ui }`) from the browser console. Set `debug.logging` to `true` for verbose simulation logs.
+**Try it:** vividness shows the trade-off best. In 20-minute runs with four different seeds, average vividness fell every time sharks were present (from about 0.53 to 0.41). Without sharks it went up in some runs and down in others. To repeat that, compare `npm run simulate` with `npm run simulate -- --no-sharks`.
 
 ## Code map
 
 ```
 src/
-  main.ts                 boot + loading screen
-  config/                 tunable simulation settings
-  core/
-    Scene.ts              engine, post-processing, builds the world
-    Camera.ts             orbit camera constrained to the water column
-    Simulation.ts         ECSY world, fixed-step driver, spawn/reset actions
-    stats.ts              live population stats read by the UI
-  ecs/
-    components/           Position, Velocity, Genetics, Hunger, Health, ...
-    entities/             Fish / Shark / Crab / Food factories
-    systems/              Movement, Schooling, Flee, Shark, Breeding, ...
-  environment/            seabed, caustics, kelp, coral, rocks, water, day/night
-  render/                 creature shader, model library, shared lighting/fog uniforms
-  models/                 procedural fish, shark, crab and food meshes
-  ui/                     HUD, inspector, charts, styles
+  sim/        the ecosystem. No rendering, no DOM, no unseeded randomness
+    config.ts     every balance number
+    genome.ts     genes, inheritance, mutation, body colour
+    entities.ts   data types, and what a genome means for a fish
+    world.ts      World: holds everything, advances with step()
+    systems/      food, fish, sharks, crabs, arrivals
+    snapshot.ts   save and restore
+  scene/      Babylon.js. Reads the world and never changes it
+    underwater.ts the lighting model shared by every material
+    swimmer.ts    fish and shark shader, instanced drawing
+    ...           seabed, reef, flora, water, camera, creatures
+  ui/         HUD, charts, inspector, pointer handling
+  app.ts      connects the three and runs the main loop
+scripts/simulate.ts
+tests/
 ```
 
-A few details worth knowing:
+Some things that help when changing it:
 
-- The seabed height is an analytic function (`terrainHeight`), shared by the mesh, the kelp, and the simulation. Fish, crabs and food use it directly instead of raycasting.
-- Fish and sharks are single instanced meshes with a custom shader. The tail ripple, per-fish colour, hunger throb and eating flash all run on the GPU.
-- The simulation runs in fixed sub-steps (see `maxStepMs`), so speeding up time stays stable.
-- `tsc` is only used for typechecking (`npm run typecheck`); Vite does the bundling.
+- **The simulation is deterministic.** It moves in fixed 1/30 s steps and takes all randomness from one seeded source. The same seed always plays out the same way, and a restored save continues exactly as the original would have. Use `world.rng` in `sim/`, never `Math.random()`.
+- **Balance lives in `src/sim/config.ts`.** After changing it, run `npm run simulate`, then `npm test`, which checks that a default reef still sustains itself.
+- **The seabed is a function**, `terrainHeight(x, z)`, shared by the mesh and the simulation. `kelpDensity(x, z)` works the same way: it places the kelp and also hides fish from sharks.
+- **The console has `fishEvo`**, for example `fishEvo.world.fish`.
